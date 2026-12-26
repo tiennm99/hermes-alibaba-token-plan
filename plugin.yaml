@@ -1,5 +1,5 @@
 name: hermes-alibaba-token-plan
-version: 0.1.0
+version: 0.1.1
 description: "Image and video generation on an Alibaba Cloud Model Studio Token Plan (Qwen-Image, Wan, HappyHorse, HappyWan)."
 author: miti99
 license: Apache-2.0

@@ -30,7 +30,7 @@ def test_edit_sends_images_in_order_and_keeps_the_shape(plugin, api, tmp_path):
         {"text": "edit"},
     ]
     assert "size" not in api.body()["parameters"]
-    assert result["modality"] == "image"
+    assert result["modality"] == "image" and result["aspect_ratio"] == ""
 
 
 def test_edit_uses_a_ratio_that_was_asked_for(plugin, api):
@@ -39,7 +39,15 @@ def test_edit_uses_a_ratio_that_was_asked_for(plugin, api):
     assert api.body()["parameters"]["size"] == "720*1280"
 
 
-@pytest.mark.parametrize("name, content", [("secret.png", b"API_KEY=x"), ("blocked.png", PNG), ("empty.png", b"")])
+@pytest.mark.parametrize(
+    "name, content",
+    [
+        ("secret.png", b"API_KEY=x"),
+        ("creds.txt", b"BMW_TOKEN=secret-value-here"),
+        ("blocked.png", PNG),
+        ("empty.png", b""),
+    ],
+)
 def test_unsafe_local_file_is_never_uploaded(plugin, api, tmp_path, name, content):
     path = tmp_path / name
     path.write_bytes(content)
@@ -90,3 +98,11 @@ def test_limits_follow_the_configured_model(plugin, monkeypatch):
     assert plugin.image.capabilities()["max_source_images"] == 3
     monkeypatch.setattr(config, "load_config_readonly", lambda: {"image_gen": {"model": "wan2.7-image"}})
     assert plugin.image.capabilities()["max_source_images"] == 9
+
+
+def test_real_bitmap_is_accepted(plugin, api, tmp_path):
+    source = tmp_path / "a.bmp"
+    source.write_bytes(b"BM" + (58).to_bytes(4, "little") + bytes(4) + (54).to_bytes(4, "little") + b"\x28" + bytes(43))
+    api.replies = [REPLY]
+    assert plugin.image.generate("edit", image_url=str(source))["success"]
+    assert api.body()["input"]["messages"][0]["content"][0]["image"].startswith("data:image/bmp;base64,")

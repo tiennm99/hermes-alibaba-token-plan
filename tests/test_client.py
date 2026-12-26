@@ -44,17 +44,32 @@ def test_api_error_is_reported_without_the_key(api, reply):
     assert "sk-sp" not in str(error.value)
 
 
-@pytest.mark.parametrize("reply", [httpx.Response(502, text="<html>"), httpx.ReadTimeout("slow")])
-def test_submit_is_never_repeated(api, reply):
+@pytest.mark.parametrize(
+    "reply",
+    [httpx.Response(504), httpx.ReadTimeout("slow"), httpx.Response(200, text="<html>"), {"output": {}}],
+)
+def test_unclear_submit_is_not_repeated_and_warns_about_credits(api, reply):
     api.replies = [reply, SUBMITTED]
-    with pytest.raises(client.TokenPlanError):
+    with pytest.raises(client.TokenPlanError, match="may still run and use credits") as error:
         client.run_task("/submit", {})
+    assert error.value.error_type == "outcome_unknown"
     assert len(api.requests) == 1
 
 
 def test_polling_survives_short_outages(api):
     running = {"output": {"task_status": "RUNNING"}}
-    api.replies = [SUBMITTED, httpx.Response(503), httpx.ReadTimeout("slow"), httpx.Response(429), running, DONE]
+    api.replies = [
+        SUBMITTED,
+        httpx.Response(503),
+        httpx.ReadTimeout("slow"),
+        httpx.ConnectError("down"),
+        httpx.Response(429),
+        httpx.Response(302),
+        httpx.Response(200, text="<html>"),
+        httpx.Response(400, json={"code": "Throttling"}),
+        running,
+        DONE,
+    ]
     assert client.run_task("/submit", {}) == ("t1", DONE["output"])
     assert api.requests[0].headers["X-DashScope-Async"] == "enable"
     assert api.requests[-1].url.path == "/api/v1/tasks/t1"
@@ -69,14 +84,26 @@ def test_failed_job_stops_polling(api, status):
 
 def test_rejected_key_while_polling_is_an_error(api):
     api.replies = [SUBMITTED, httpx.Response(401, json={"code": "InvalidApiKey"})]
-    with pytest.raises(client.TokenPlanError, match="InvalidApiKey"):
+    with pytest.raises(client.TokenPlanError, match="t1.*InvalidApiKey.*may still run"):
         client.run_task("/submit", {})
 
 
 def test_polling_gives_up_at_the_deadline(api, monkeypatch):
     clock = iter(range(0, 10_000, 500))
     monkeypatch.setattr(client.time, "monotonic", lambda: next(clock))
-    api.replies = [SUBMITTED, {"output": {"task_status": "RUNNING"}}]
+    api.replies = [SUBMITTED]
     with pytest.raises(client.TokenPlanError, match="t1 did not finish") as error:
         client.run_task("/submit", {})
     assert error.value.error_type == "timeout"
+
+
+@pytest.mark.parametrize("reply", [httpx.ConnectError("down"), httpx.Response(400, json={"code": "Bad"})])
+def test_refused_submit_does_not_warn_about_credits(api, reply):
+    api.replies = [reply]
+    with pytest.raises(client.TokenPlanError) as error:
+        client.run_task("/submit", {})
+    assert "credits" not in str(error.value)
+
+
+def test_deadline_leaves_room_before_hermes_gives_up():
+    assert client.JOB_DEADLINE_S + client.POLL_INTERVAL_S + 20 < 420

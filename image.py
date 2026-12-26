@@ -47,6 +47,8 @@ MODELS: dict[str, dict[str, Any]] = {
 DEFAULT_MODEL = "qwen-image-3.0-pro"
 SIZES = {"landscape": "1280*720", "square": "1024*1024", "portrait": "720*1280"}
 
+_BMP_HEADERS = {size.to_bytes(4, "little") for size in (12, 40, 52, 56, 108, 124)}
+
 
 def _mime(raw: bytes) -> str | None:
     if raw.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -55,7 +57,8 @@ def _mime(raw: bytes) -> str | None:
         return "image/jpeg"
     if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
         return "image/webp"
-    if raw.startswith(b"BM"):
+    # "BM" alone also starts ordinary text, so the reserved bytes and header size must fit too.
+    if raw.startswith(b"BM") and raw[6:10] == bytes(4) and raw[14:18] in _BMP_HEADERS:
         return "image/bmp"
     return None
 
@@ -176,7 +179,7 @@ class TokenPlanImageProvider(ImageGenProvider):
             image=image,
             model=model,
             prompt=prompt,
-            aspect_ratio=aspect,
+            aspect_ratio=aspect if "size" in parameters else "",
             provider=self.name,
             modality="image" if sources else "text",
         )

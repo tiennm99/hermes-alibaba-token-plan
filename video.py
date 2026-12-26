@@ -122,8 +122,10 @@ def build_body(
     api_model = model
     if model == "happyhorse-1.1":
         api_model += "-i2v" if image_url else "-r2v" if has_references else "-t2v"
-        if not image_url:  # Its image-to-video model always follows the first frame's shape.
+        if not image_url:
             parameters["ratio"] = aspect_ratio
+        elif aspect_ratio != DEFAULT_ASPECT_RATIO:
+            raise _invalid(f"{model} always follows the shape of image_url; leave aspect_ratio out.")
     else:
         # Hermes sends the default ratio when none was asked for; a first frame then sets the shape.
         follow_image = bool(image_url) and aspect_ratio == DEFAULT_ASPECT_RATIO
@@ -177,6 +179,9 @@ class TokenPlanVideoProvider(VideoGenProvider):
         meta = MODELS.get(client.configured_model("video_gen") or DEFAULT_MODEL, MODELS[DEFAULT_MODEL])
         references = meta["references"]
         notes = ["every video uses plan credits: keep it short and at a low resolution unless asked otherwise"]
+        notes.append("with image_url the video follows the image's shape unless another ratio than 16:9 is given")
+        if not meta.get("end_image"):
+            notes[-1] = "with image_url the video always follows the image's shape: leave aspect_ratio out"
         if references.get("video"):
             notes.append("reference videos and audio must be public URLs, not local files")
         return {
@@ -251,6 +256,7 @@ class TokenPlanVideoProvider(VideoGenProvider):
             )
         try:
             video = str(save_url_video(video, prefix=chosen.replace(".", "_")))
+            logger.info("Token Plan job %s saved to %s", task_id, video)
         except Exception as exc:
             # The video is already paid for, and its URL works for 24 hours.
             logger.warning("Could not save the generated video, returning its URL: %s", type(exc).__name__)

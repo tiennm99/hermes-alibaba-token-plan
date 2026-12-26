@@ -72,6 +72,7 @@ def test_duration_limits(model):
         ("happyhorse-1.1", {"references": {"video": [CLIP]}}),
         ("happyhorse-1.1", {"audio": False}),
         ("happyhorse-1.1", {"resolution": "540p"}),
+        ("happyhorse-1.1", {"image_url": IMAGE, "aspect_ratio": "9:16"}),
         ("happywan", {"end_image_url": IMAGE}),
         ("happywan", {"image_url": IMAGE, "references": {"image": [IMAGE]}}),
         ("happywan", {"references": {"video": ["/tmp/a.mp4"]}}),
@@ -106,3 +107,36 @@ def test_capabilities_follow_the_configured_model(plugin, monkeypatch):
     monkeypatch.setattr(config, "load_config_readonly", lambda: {"video_gen": {"model": "happywan"}})
     capabilities = plugin.video.capabilities()
     assert capabilities["max_duration"] == 45 and capabilities["supports_end_image"]
+
+
+FINISHED = [{"output": {"task_id": "t1"}}, {"output": {"task_status": "SUCCEEDED", "video_url": CLIP}}]
+
+
+@pytest.mark.parametrize(
+    "arguments, media",
+    [
+        ({"image_url": IMAGE}, [("first_frame", IMAGE)]),
+        ({"image_url": IMAGE, "end_image_url": CLIP}, [("first_frame", IMAGE), ("last_frame", CLIP)]),
+        ({"reference_image_urls": [IMAGE]}, [("reference_image", IMAGE)]),
+        ({"reference_video_urls": [CLIP]}, [("reference_video", CLIP)]),
+        ({"reference_audio_urls": [CLIP]}, [("reference_audio", CLIP)]),
+    ],
+)
+def test_generate_sends_every_kind_of_input(plugin, api, arguments, media):
+    api.replies = list(FINISHED)
+    extras = {"upscale": None, "camera_motion": None}
+    result = plugin.video.generate("x", model="wan3.0-video", audio=False, seed=7, **arguments, **extras)
+    assert [(item["type"], item["url"]) for item in api.body()["input"]["media"]] == media
+    assert api.body()["parameters"]["audio"] is False and api.body()["parameters"]["seed"] == 7
+    assert result["success"] and result["modality"] == "image"
+
+
+def test_url_is_returned_when_saving_fails(plugin, api, monkeypatch):
+    from plugin import video
+
+    def fail(url, prefix):
+        raise ValueError("bad download")
+
+    monkeypatch.setattr(video, "save_url_video", fail)
+    api.replies = list(FINISHED)
+    assert plugin.video.generate("x")["video"] == CLIP
