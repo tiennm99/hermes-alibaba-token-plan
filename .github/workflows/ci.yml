@@ -17,6 +17,6 @@ jobs:
           persist-credentials: false
       # Its releases have no moving major tag for this version.
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv run --locked ruff check .
-      - run: uv run --locked ruff format --check .
-      - run: uv run --locked pytest
+      - run: uv run --project dev --locked ruff check .
+      - run: uv run --project dev --locked ruff format --check .
+      - run: uv run --project dev --locked pytest

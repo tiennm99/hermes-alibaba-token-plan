@@ -43,21 +43,17 @@ wheels = [
 ]
 
 [[package]]
-name = "hermes-alibaba-token-plan"
-version = "0.1.0"
+name = "hermes-alibaba-token-plan-dev"
+version = "0"
 source = { virtual = "." }
-
-[package.dev-dependencies]
-dev = [
+dependencies = [
     { name = "httpx" },
     { name = "pytest" },
     { name = "ruff" },
 ]
 
 [package.metadata]
-
-[package.metadata.requires-dev]
-dev = [
+requires-dist = [
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "pytest", specifier = ">=9,<10" },
     { name = "ruff", specifier = ">=0.14,<1" },

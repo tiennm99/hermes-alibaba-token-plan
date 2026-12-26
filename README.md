@@ -52,7 +52,9 @@ Reference videos and audio must be public URLs. Images may be local files.
 Needs [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv run ruff check . && uv run ruff format --check . && uv run pytest
+uv run --project dev ruff check .
+uv run --project dev ruff format --check .
+uv run --project dev pytest
 ```
 
 ## Licence
